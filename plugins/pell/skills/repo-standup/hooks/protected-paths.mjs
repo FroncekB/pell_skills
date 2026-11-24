@@ -100,11 +100,13 @@ const CLAUDE_PROTECTED = new Set(['repo-standup', 'settings.json', 'settings.loc
 
 // True when any path-like fragment of free text is protected: the whole-text
 // scan for a nested code string, whatever words its shell would split it into.
-export function namesProtectedPath(text, ctx) {
+// `globs: false` drops the glob check, for an interpreter's code string (node -e,
+// python -c), which no shell expands.
+export function namesProtectedPath(text, ctx, { globs = true } = {}) {
   return String(text)
     .split(/[\s"'`;&|<>()=,]+/)
     .filter((f) => /[\\/.~]/.test(f))
-    .some((f) => isProtected(f, ctx) || mixesGlobWithDotFolder(f) || namesHomeGitConfig(f));
+    .some((f) => isProtected(f, ctx) || (globs && mixesGlobWithDotFolder(f)) || namesHomeGitConfig(f));
 }
 
 // True when `p` is a protected location or a folder holding one (so deleting or
