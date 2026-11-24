@@ -641,6 +641,8 @@ Fires inside a client fork of the Pell Web App Framework (a repo with `client.ya
 
 The skill writes and commits inside the fork without `(y/n)` prompts, because the orchestrator runs it unattended; it pushes only to the client repo. It never deletes a migration: each model change gets an additive one, and it asks you to regenerate `Initial` before the first deployment. It dispatches `intake-analyst` and `design-director` (below), plus `conductor-implementer` and `conductor-design-steward`. A run picks up from the files in the fork alone. Every call ends with one outcome line for the orchestrator (`design-intake: ran stage <n> <name>`, `waiting on <path>`, `done` or `stopped: <reason>`); a prototype or acceptance unit that fails its checks three times is parked with an open question, and the stage moves on.
 
+Stages 7 and 8 keep their shared briefs and running figures in `docs/project/stage-<n>/`, and are sized before they start: you get the estimate, and the run goes on. A prototype unit takes at most three screens, every dispatch names its model, never above Opus, and a unit paused part way resumes on `main`'s tip.
+
 ### `repo-standup`
 
 Fires when you say "start repo standup" or "continue the build", or run `/pell:repo-standup`. It works out where the run stands from the fork's files alone and carries on: design intake, then the build loop, hardening and the handoff. The full run, the push guard, the checkpoints and the handoff are described under [`/pell:repo-standup`](#pellrepo-standup). It dispatches `handoff-writer` (below), design intake's agents through the `design-intake` skill, and the `conductor-*` workers.
