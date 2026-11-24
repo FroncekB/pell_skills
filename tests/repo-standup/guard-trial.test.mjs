@@ -118,6 +118,8 @@ test('nested code led by a variable or expression is denied, unless an outer Bas
   denied('bash -c "\\"$D/run.sh\\" a"');
   // Inside expanded code, an inner single-quoted word was expanded too.
   denied(`bash -c "pwsh -c '$a'"`);
+  // An assignment leads with a variable too.
+  denied("$x='gi'+'t pu'+'sh --force origin f; $null'; pwsh -c \"$x = Get-Date\"", fakeRepo(), PS);
   allowed("pwsh -c '$s = Get-Process; $s.Count'");
   allowed(`bash -c '"$D/run.sh" a'`);
   allowed('$s = Get-Process; $s.Count', fakeRepo(), PS);
@@ -131,6 +133,11 @@ test('a PowerShell array argument is split into paths', () => {
   denied(`"x$([IO.File]::WriteAllText('.claude/settings.local.json','y'))"`, fakeRepo(), PS);
   allowed('Get-Content a,b', fakeRepo(), PS);
   allowed('Write-Output (1,2)', fakeRepo(), PS);
+});
+
+test('CreateProcess with any suffix in interpreter code counts as process spawning', () => {
+  denied(`python -c "import ctypes; ctypes.windll.kernel32.CreateProcessW(None, 'x')"`);
+  denied(`python -c "import ctypes; ctypes.windll.advapi32.CreateProcessAsUserW(None, 'x')"`);
 });
 
 test('ShellExecute and WinExec in interpreter code count as process spawning', () => {

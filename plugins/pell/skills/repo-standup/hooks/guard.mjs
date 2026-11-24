@@ -68,8 +68,8 @@ const CODE_FLAGS = {
 // git, push and system are whole words, so `isSystem` or `digit` is not a match;
 // exec and popen are prefixes (execSync, execv, Popen); subprocess, spawn, the
 // Windows calls and the pure-Python git library match anywhere
-// (create_subprocess_shell, posix_spawn, ShellExecuteW).
-const SPAWNING_CODE = /subprocess|spawn|shellexecute|winexec|dulwich|porcelain|\b(git|push|system|child_process)\b|\b(exec|popen)/i;
+// (create_subprocess_shell, posix_spawn, ShellExecuteW, CreateProcessW).
+const SPAWNING_CODE = /subprocess|spawn|shellexecute|winexec|createprocess|dulwich|porcelain|\b(git|push|system|child_process)\b|\b(exec|popen)/i;
 // An array's `.push(`, `.push.call(` or `.push.apply(` in a program other than git.
 // It names push after all on a line that names a push target or a git library:
 // git anywhere, even inside a word (require('simple-git')().push(...)), a remote,
@@ -299,8 +299,10 @@ function judgeSegment(seg, env) {
     words = words.slice(assigns);
   }
 
-  // PowerShell assignment: judge what follows the `=` as the command.
+  // PowerShell assignment: judge what follows the `=` as the command. In code an
+  // outer shell expanded, the variable it leads with was replaced by text.
   const assigned = stripPsAssignment(words);
+  if (assigned && env.expanded) return deny('the command word is a variable or expression');
   if (assigned) return assigned.length > 0 ? judgeSegment({ words: assigned, piped: seg.piped, dynamicCall: false }, env) : null;
   if (env.tool === 'PowerShell') {
     const verdict = judgePsLead(words, seg.call, env);
