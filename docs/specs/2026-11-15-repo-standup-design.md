@@ -672,3 +672,7 @@ Design intake's trial forks were cut before this framework half, and a fork does
 - The seed password's setting name, and whether the seed shares code with design intake's E2E users.
 - The exact rule for splitting a large workflow into units.
 - How much of the loop's procedure lives in `SKILL.md` versus `references/loop.md`.
+
+---
+
+Status: Changed by `2026-11-24-repo-standup-trial-fixes-design.md` (0.28.0): the checkout check, the guard's allow rules, workers' models, the stage folder and unit sizing, and the engineer's pause. This record is not rewritten.

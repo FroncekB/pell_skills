@@ -414,3 +414,7 @@ Trial 1 (`docs/trials/design-intake/trial-1-notes.md`) changed these decisions. 
 - **A stub's permission** is the existing one that says who may act, or a new constant in a group of its own, with `[RequireAnyPermission]` where two grants open the endpoint, rather than a new permission per endpoint.
 - **The steward flags a stage 7 unit** when any finding on its captures fails a litmus question or is ranked `blocks`, and gives a revision with each flagged finding. Findings that don't flag go to the run-log note, or to an open question when they need the client.
 - **Stage 8 may also write `e2e/acceptance/support/*.ts`** for setup the files share, and a marked scenario must fail at the unbuilt part, which each unit checks from the scenario's error.
+
+---
+
+Status: Changed by `2026-11-24-repo-standup-trial-fixes-design.md` (0.28.0): the checkout check, the guard's allow rules, workers' models, the stage folder and unit sizing, and the engineer's pause. This record is not rewritten.

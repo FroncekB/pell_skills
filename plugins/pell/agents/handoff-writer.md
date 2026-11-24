@@ -1,6 +1,6 @@
 ---
 name: handoff-writer
-description: Use to write a repo-standup run's handoff from files that already exist, in a client fork of the Pell Web App Framework: handoff.md, a demo script per persona and the prose around cost-report.md's tables. It computes no number. Dispatched by the repo-standup skill in phase 9, and at every other stop but the guard check's.
+description: Use to write a repo-standup run's handoff from files that already exist, in a client fork of the Pell Web App Framework: handoff.md, a demo script per persona and the prose around cost-report.md's tables. It computes no number. Dispatched by the repo-standup skill in phase 9, and at every other stop but the guard check's and the engineer's pause, which write no handoff.
 model: sonnet
 ---
 
