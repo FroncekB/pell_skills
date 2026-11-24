@@ -111,6 +111,10 @@ End with one line per theme: `<theme>: flagged`, with the findings that flag it,
 `<theme>: no flags`. A theme is flagged when any finding fails a litmus question or is ranked
 `blocks`. With no findings, say what you read and checked.
 
+When the dispatch reviews several directions, group the findings per direction, each group ending
+with that direction's flag line, then give the findings that hold for every direction once, under
+"Across the directions".
+
 ## Report (your final message IS the report)
 Ranked deviations: `file:line` · severity (blocks | notable | minor) · what breaks cohesion · which law/token/primitive it violates · the
 in-repo precedent to match. Or "cohesive" + what you checked. Don't relitigate the design system
