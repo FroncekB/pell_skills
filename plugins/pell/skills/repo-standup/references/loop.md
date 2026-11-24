@@ -1,6 +1,6 @@
 # Repo standup: the work loop
 
-How phases 6 and 7 run, one unit at a time. `SKILL.md` holds the rules every phase shares: where the run stands, where the engineer answers, the commit and push rules with the commands the guard denies, and the stops, alerts and question batches. Every stop below but the guard check's runs the handoff's final sequence (`SKILL.md`, "To stop"). `formats.md`, beside this file, holds the shape of every file the run writes and the wording of every message. This file doesn't repeat them.
+How phases 6 and 7 run, one unit at a time. `SKILL.md` holds the rules every phase shares: where the run stands, where the engineer answers, the commit and push rules with the commands the guard denies, and the stops, alerts and question batches. Every stop below but the guard check's and the engineer's pause runs the handoff's final sequence (`SKILL.md`, "To stop"). `formats.md`, beside this file, holds the shape of every file the run writes and the wording of every message. This file doesn't repeat them.
 
 ## Terms
 
@@ -58,7 +58,7 @@ Number units from `U-1`; an ID is never reused. Size the phase and tell the engi
 
 **The estimate**, before phase 6's first unit:
 - **Units**: the queue's open units.
-- **Rates**: the average tokens and minutes of the `merged` unit lines once any exists, leaving out `already verified` ones. Before that, a seed of about 700k worker tokens and 70 minutes per unit, marked a guess.
+- **Rates**: the average tokens and minutes of the `merged` unit lines once any exists, leaving out `already verified` ones. Before that, a seed of about 700k tokens and 70 minutes per unit, marked a guess.
 - **Limits**: `get_usage`'s `plan.windows` gives the five-hour and weekly percentages and their resets. Read it before and after each unit, with the attempt's `get_usage` readings. The points a unit costs come from those readings, so the first estimate gives tokens and hours only, and each later one gives five-hour windows and the share of the weekly limit too.
 
 Tell the engineer the estimate in chat and as a notification (`formats.md`). When the first unit that was built merges, estimate again from its line, before its commit, and tell the engineer again when the total moved by more than a quarter. The run doesn't wait for an answer: the engineer stops the session if the cost is wrong.
@@ -118,7 +118,7 @@ Before each unit, and after the last:
 
 A parked unit moves again once the questions it depends on are answered, if it has parked fewer than twice; the scoreboard decides. Its next try starts from `main`, and its brief names the parked branch and the answer. Units that depend on it can't move meanwhile.
 
-**An interrupted attempt**, left by a session that ended mid-unit, starts over and doesn't count as a failure. If `HEAD` is on its branch, leave the branch. Commit `Unit U-<n> starts` again (`--allow-empty`), so the attempt's minutes count from now, note `get_usage` afresh, and go to step 3 with the same attempt number. The exception is the engineer's pause (`SKILL.md`, "Stops, alerts and question batches"): when `git log -1 --format=%s unit/U-<n>` prints `Unit U-<n>: <title>, part way`, the attempt resumes from that commit instead. Run `git switch unit/U-<n>`, with no `-C` and no new start commit, note `get_usage` afresh, and go to step 4: a new implementer finishes the unit from that commit, with its hash (`git rev-parse HEAD`) as the expected tip. The line's minutes leave out the pause, from the `, part way` commit to the resume, and its note names it. `HEAD` on `perf/smoke` means a hardening pass was interrupted: commit what's left there as `Performance smoke test`, `git switch main`, and run the pass again.
+**An interrupted attempt**, left by a session that ended mid-unit, starts over and doesn't count as a failure. If `HEAD` is on its branch, leave the branch. Commit `Unit U-<n> starts` again (`--allow-empty`), so the attempt's minutes count from now, note `get_usage` afresh, and go to step 3 with the same attempt number. The exception is the engineer's pause (`SKILL.md`, "Stops, alerts and question batches"): when `git log -1 --format=%s unit/U-<n>` prints `Unit U-<n>: <title>, part way`, the attempt resumes from that commit instead. Run `git switch unit/U-<n>`, with no `-C` and no new start commit, note the time and `get_usage` afresh, and go to step 4: a new implementer finishes the unit from that commit, with its hash (`git rev-parse HEAD`) as the expected tip. The line adds the minutes and tokens in the `, part way` commit's body, read now with `git log -1 --format=%b`, to those since the resume, so the pause itself counts for nothing, and its note names the pause. `HEAD` on `perf/smoke` means a hardening pass was interrupted: commit what's left there as `Performance smoke test`, `git switch main`, and run the pass again.
 
 ## The implementer's brief
 
@@ -133,6 +133,7 @@ Give paths, not contents.
   - **Guess, log, continue.** A requirement whose question is unanswered is built on the question's guess, unless the question's Blocks lists it. A new unknown becomes an open question with its guess, appended in design intake's format and numbered after the highest; its Blocks lists a requirement only when no guess lets it be built. Each decision made on the engineer's behalf gets a `decisions.md` line, `decided by: conductor-implementer`.
   - Baselines and Formatting, as design intake's `stages.md` "Terms used below" says.
   - The commands the guard denies, listed in `<skill>/SKILL.md` under "Commands the guard denies". Never push, never merge.
+  - Leave `.claude/` out of a repository-wide search.
   - Secrets live in user secrets, never in the repo or in output.
 - **The branch** `unit/U-<n>`, its worktree (the repository root), the expected tip as a literal hash, and `client.yaml` as its sentinel file.
 - **Its commit subject:** `Unit U-<n>: <title>, work`, or `Unit U-<n>: <title>, fix` in a fix round.
