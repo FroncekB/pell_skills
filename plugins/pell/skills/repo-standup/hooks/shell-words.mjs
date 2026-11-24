@@ -536,16 +536,19 @@ export function stripPsAssignment(words) {
 }
 
 // The words left once leading wrappers (env, nohup, timeout, nice, sudo, command,
-// exec, xargs) and their options are skipped: { words, wrapped, wrappers, problem }.
+// exec, xargs) and their options are skipped: { words, wrapped, wrappers, heads,
+// problem }. wrappers holds their names, heads their command words.
 export function stripWrappers(words) {
   let rest = words;
   let wrapped = false;
   const wrappers = [];
+  const heads = [];
   while (rest.length > 0 && Object.hasOwn(WRAPPER_VALUE_OPTIONS, commandName(rest[0].value))) {
     const name = commandName(rest[0].value);
     const valued = WRAPPER_VALUE_OPTIONS[name];
     wrapped = true;
     wrappers.push(name);
+    heads.push(rest[0]);
     let i = 1;
     while (i < rest.length) {
       const v = rest[i].value;
@@ -554,14 +557,14 @@ export function stripWrappers(words) {
       i += 1;
       if (v === '--') break;
       if (name === 'env' && (/^-[^-]*S/.test(v) || v.startsWith('--split-string'))) {
-        return { words: [], wrapped, wrappers, problem: 'env -S splits a string into a command' };
+        return { words: [], wrapped, wrappers, heads, problem: 'env -S splits a string into a command' };
       }
       if (valued.includes(v)) i += 1;
     }
     if (name === 'timeout') i += 1;
     rest = rest.slice(i);
   }
-  return { words: rest, wrapped, wrappers };
+  return { words: rest, wrapped, wrappers, heads };
 }
 
 // Remove redirections (2>&1, 2>$null, *>$null, > file, < file) from a segment's words.

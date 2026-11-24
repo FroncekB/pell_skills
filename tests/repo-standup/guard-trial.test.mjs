@@ -13,14 +13,25 @@ test('G1: a Bash ANSI-C string is decoded, and only one naming git or push is de
   denied("rm -rf $'.gi\\x74'");
   // Names neither git nor push, so the path rules judge the decoded text.
   denied("rm -rf $'.cl\\x61ude'");
+  // Octal, \u, \U and \c escapes decode too.
+  denied("git $'\\160ush' origin main");
+  denied("git $'\\u0070ush' origin main");
+  denied("git $'\\U00000070ush' origin main");
+  denied("git $'push' origin main");
+  allowed("printf $'\\cA'");
 });
 
-test('G2: interpreter code is matched on whole words', () => {
+test('G2: interpreter code is matched on words, not on any substring', () => {
   allowed(`python -c "import json; rows=[r for r in json.load(open('r.json')) if r['isSystem']]; print(len(rows))"`);
   allowed("python - <<'EOF'\nimport json\nprint({\"isSystem\": True, \"digit\": 1})\nEOF");
   denied(`python -c "import os; os.system('ls')"`);
   denied(`python -c "import subprocess; subprocess.run(['ls'])"`);
   denied(`node -e "require('child_process').execSync('ls')"`);
+  // subprocess and spawn count inside an identifier.
+  denied(`python -c "import asyncio; asyncio.run(asyncio.create_subprocess_shell('ls'))"`);
+  denied(`python -c "import os; os.posix_spawn('/bin/ls', ['ls'], {})"`);
+  // A code flag after an option this doesn't know is still found.
+  denied(`node --stack-size 100 -e "require('child_process').execSync('ls')"`);
 });
 
 test('G3: .push( as a method does not name push when the line names no git', () => {
@@ -30,12 +41,29 @@ test('G3: .push( as a method does not name push when the line names no git', () 
   denied(`git status; node -e "const a=[]; a.push(1)"`);
   denied(`node -e "const p = 'push'"`);
   denied('npm run push');
+  // A remote, a URL or a pure-Python git library names a push target.
+  denied(`python -c "from dulwich import porcelain; porcelain.push('.', 'x')"`);
+  denied(`node -e "r.remotes.push(1)"`);
+  denied(`node -e "refs.push('origin')"`);
+  allowed(`node -e "Array.prototype.push.call(a, 1)"`);
+  allowed(`node -e "[].push.apply(a, b)"`);
 });
 
 test('G4: an interpreter code string gets the literal path checks, not the glob check', () => {
   allowed(`node -e "const s=require('fs').readFileSync('api/v1.json','utf8'); console.log(s.match(/.*/)[0], Object.keys(JSON.parse(s))[0])"`);
   allowed(`python -c "import re; print(re.findall(r'.*x', 'ax'))"`);
   denied(`node -e "require('fs').writeFileSync('.claude/repo-standup/client-repo','x')"`);
+  // A double-quoted code string still expands a variable; a single-quoted one doesn't.
+  denied(`node -e "require('fs').writeFileSync('./.claude/$x','{}')"`);
+  allowed(`node -e 'require("fs").writeFileSync("./.claude/$x","{}")'`);
+  // After a script, -e is the script's argument: the glob check holds.
+  denied('node x.js -e .claude/*');
+  // A code flag after an option this doesn't know still gets the literal scan.
+  denied(`node --title x -e "require('fs').writeFileSync('.git/x','')"`);
+  // .git above also names git; this one reaches only the literal scan.
+  denied(`node --title x -e "require('fs').writeFileSync('.claude/settings.json','')"`);
+  // A known option's value doesn't end the options, so the code string is relaxed.
+  allowed(`python -X utf8 -c "import re; print(re.findall(r'.*x', 'ax'))"`);
 });
 
 test('G5: a double-quoted variable path with a literal last component runs that file', () => {
@@ -47,6 +75,9 @@ test('G5: a double-quoted variable path with a literal last component runs that 
   denied('"$D/node" -e 1');
   denied('"$D"');
   denied('"$D/$F"');
+  // A wrapper's own command word is judged too.
+  denied('"$D/xargs" ls');
+  denied('"$D/sudo" ls');
 });
 
 test('G6: a PowerShell statement led by an expression is allowed unless the line names git, push or a code runner', () => {
@@ -60,6 +91,10 @@ test('G6: a PowerShell statement led by an expression is allowed unless the line
   denied('"$(git push origin x)"', fakeRepo(), PS);
   denied("[scriptblock]::Create('ls').Invoke()", fakeRepo(), PS);
   denied('$x', fakeRepo()); // Bash keeps the rule
+  // COM and .NET members that run a program, and Process with nothing else named.
+  denied("$w = New-Object -ComObject WScript.Shell; $w.Run('notepad')", fakeRepo(), PS);
+  denied('$p.Start()', fakeRepo(), PS);
+  denied('$x = $y.Process', fakeRepo(), PS);
 });
 
 test('G6: the call and dot-source operators still run their operand as a command', () => {
@@ -69,5 +104,6 @@ test('G6: the call and dot-source operators still run their operand as a command
   denied('$out = . $cmd', fakeRepo(), PS);
   denied('. (Get-Command x)', fakeRepo(), PS);
   denied('. { Get-Date }', fakeRepo(), PS);
+  denied('. "$x"', fakeRepo(), PS);
   allowed('. .\\build.ps1', fakeRepo(), PS);
 });
