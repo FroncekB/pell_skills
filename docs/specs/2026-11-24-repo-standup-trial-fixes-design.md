@@ -1,6 +1,6 @@
 # Repo standup and design intake: fixes from the real-SOW trial — Design spec
 
-**Status:** draft for review. Branch `trial-fixes`, cut from `main` at 0aa323d (plugin 0.27.0). Ships as 0.28.0.
+**Status:** approved by Brandon 2026-11-24. Branch `trial-fixes`, cut from `main` at 0aa323d (plugin 0.27.0). Ships as 0.28.0.
 
 ## Why
 
@@ -36,7 +36,7 @@ Plus smaller defects in the skills' text: contradictions, missing steps, and rul
 
 **Models are named per dispatch (Claude's call).** Each dispatch passes the Agent tool's `model`, as the work loop already does (`loop.md`, "Models"). Agent frontmatter stays `model: inherit`. This works for the general-purpose stand-ins a trial dispatches, and leaves the `conductor-*` agents' other users (`coordinate-agents`) alone. Every design intake worker runs on `opus`. The conductor stays on the session's model.
 
-**The go-ahead before a long stage: OPEN, Brandon's call.** See 1.5.
+**The go-ahead before a long stage (Brandon, 2026-11-24): tell and go on.** The run never waits outside its two checkpoints. See 1.5.
 
 ## 1. Cost and sizing
 
@@ -73,10 +73,7 @@ Before stage 7's first unit, stage 8's first unit, and phase 6's first unit (`lo
 
 The estimate goes in `notes.md` (phase 6: the `queue` line's note) and in chat, and as a notification under `from repo-standup`. After the first unit closes, the conductor estimates again and tells the engineer again when the total moved by more than a quarter.
 
-**OPEN (Brandon): does the stage wait for a yes?** Options:
-- **A. Tell and go on.** The run never waits outside its two checkpoints; the engineer stops the session if the cost is wrong.
-- **B. Wait only when the estimate runs past the weekly limit's reset** (more points than the weekly limit has left). `notes.md` then says `Go-ahead: waiting`, the run ends its turn as at a checkpoint (`design-intake: waiting on docs/project/stage-<n>/notes.md`), and the engineer changes it to `Go-ahead: yes` or answers in chat. Phase 6 does the same with a `Go-ahead:` line in `status.md`. In the trial this would have waited at stage 7, as the conductor did by hand. **Recommended.**
-- C. Always wait before a long stage.
+**No wait (Brandon).** The run tells the engineer and goes on, as it does everywhere outside its two checkpoints; the engineer stops the session if the cost is wrong. Considered and not taken: waiting for a yes when the estimate runs past the weekly limit, or before every long stage.
 
 ### 1.6 Models
 
