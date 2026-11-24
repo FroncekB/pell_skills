@@ -206,7 +206,7 @@ Phase 9's own reason, when the run ends with `State: done`, is in `handoff.md`. 
 |A unit merges, or is marked merged as already verified|`Unit U-<n>: <title>`|
 |The conductor commits an engineer's edits to the pack|`Repo standup: the engineer's edits`|
 |Setup writes `status.md`|`Repo standup: setup`|
-|`status.md`, the run's own `phase` and `notified` lines in `run-log.md`, or both, never inside another commit: `State: running` when a session carries on; whichever of them changed, before a design intake call; a checkpoint's `State: waiting on` with its `notified` line; a phase end's `phase` line with its `status.md` change; or `run-log.md` alone, after the handoff's stop notification|`Repo standup: status`|
+|`status.md`, the run's own `phase` and `notified` lines in `run-log.md`, or both, never inside another commit: `State: running` when a session carries on; whichever of them changed, before a design intake call; a checkpoint's `State: waiting on` with its `notified` line; a phase end's `phase` line with its `status.md` change; or `run-log.md` alone, after the handoff's stop notification, or after design intake's estimate or question batch in its stages 7 and 8|`Repo standup: status`|
 |The queue is built or changed, or a unit goes back after a `failed-env`|`Repo standup: the queue`|
 |An attempt fails|`Repo standup: U-<n> attempt failed`|
 |A unit parks|`Repo standup: U-<n> parked`|

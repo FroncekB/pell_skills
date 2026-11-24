@@ -145,7 +145,7 @@ One line appended per decision a stage makes on the engineer's behalf. The file 
 - <yyyy-MM-dd> | <stage> | <decision> | <reason> | decided by: <engineer, agent or design-intake>
 ```
 
-- `<stage>` is the stage's name: `sources`, `extract`, `generate`, `brief`, `directions`, `lock`, `prototype` or `acceptance`.
+- `<stage>` is the stage's name: `sources`, `extract`, `generate`, `brief`, `directions`, `lock`, `prototype` or `acceptance`, or, in a line repo-standup writes, its phase.
 - `decided by:` is `engineer` for a correction taken from the approved intake sheet, the agent's name for an agent's decision, and `design-intake` for one the skill makes itself.
 
 ## run-log.md line
@@ -165,7 +165,7 @@ Each stage appends one line at the end of the file, below the title and line the
 
 ## Stage notes
 
-`docs/project/stage-<n>/notes.md`, which the skill starts at stage 7's or stage 8's first unit (`stages.md`, "The stage folder"). The fork tool doesn't write it. The skill adds to its sections and never rewrites it whole, so a compaction, a stop or a new session loses nothing. Only the `Estimate:` line is replaced, when the stage estimates again.
+`docs/project/stage-<n>/notes.md`, which the skill starts before stage 7's or stage 8's first unit (`stages.md`, "The stage folder"). The fork tool doesn't write it. The skill adds to its sections and never rewrites it whole, so a compaction, a stop or a new session loses nothing. Only the `Estimate:` line is replaced, when the stage estimates again.
 
 ```
 # Stage <n> notes
