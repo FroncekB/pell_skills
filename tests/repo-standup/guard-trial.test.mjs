@@ -107,3 +107,34 @@ test('G6: the call and dot-source operators still run their operand as a command
   denied('. "$x"', fakeRepo(), PS);
   allowed('. .\\build.ps1', fakeRepo(), PS);
 });
+
+test('nested code led by a variable or expression is denied, unless an outer Bash single-quoted it', () => {
+  // The outer shell expands the code word, and the inner shell runs the result.
+  denied('cmd /c $a', fakeRepo(), PS);
+  denied('pwsh -c $a', fakeRepo(), PS);
+  denied("$a='gi'+'t';$b='pu'+'sh'; cmd /c $a $b origin feature", fakeRepo(), PS);
+  denied('pwsh -c "$X"');
+  denied('pwsh -c "$(cat c.txt)"');
+  denied('bash -c "\\"$D/run.sh\\" a"');
+  // Inside expanded code, an inner single-quoted word was expanded too.
+  denied(`bash -c "pwsh -c '$a'"`);
+  allowed("pwsh -c '$s = Get-Process; $s.Count'");
+  allowed(`bash -c '"$D/run.sh" a'`);
+  allowed('$s = Get-Process; $s.Count', fakeRepo(), PS);
+});
+
+test('a PowerShell array argument is split into paths', () => {
+  denied("[IO.File]::WriteAllText('.claude/settings.local.json', '{}')", fakeRepo(), PS);
+  denied('Set-Content -Path x,.claude/settings.local.json -Value y', fakeRepo(), PS);
+  denied('Get-Content a,.git/config', fakeRepo(), PS);
+  denied(`"x$([IO.File]::WriteAllText('.claude/settings.local.json','{}'))"`, fakeRepo(), PS);
+  denied(`"x$([IO.File]::WriteAllText('.claude/settings.local.json','y'))"`, fakeRepo(), PS);
+  allowed('Get-Content a,b', fakeRepo(), PS);
+  allowed('Write-Output (1,2)', fakeRepo(), PS);
+});
+
+test('ShellExecute and WinExec in interpreter code count as process spawning', () => {
+  denied(`python -c "import ctypes; ctypes.windll.shell32.ShellExecuteW(None, 'open', 'x', None, None, 1)"`);
+  denied(`python -c "import ctypes; ctypes.windll.shell32.ShellExecute(0, 'open', 'x')"`);
+  denied(`python -c "import ctypes; ctypes.windll.kernel32.WinExec(b'x', 1)"`);
+});
