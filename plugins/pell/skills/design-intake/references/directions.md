@@ -24,6 +24,8 @@ Pick: (not yet chosen)
 
 ## Side by side
 
+The home shown is <the main persona>'s, in the `<role>` role's state.
+
 |Direction|Home|List|Form|Detail|
 |-|-|-|-|-|
 |A: <name>|![A home](captures/a-home-light.png)|![A list](captures/a-list-light.png)|![A form](captures/a-form-light.png)|![A detail](captures/a-detail-light.png)|
@@ -50,7 +52,7 @@ To open every direction side by side on every screen state, run from `<Code>.Rea
 
     <the exact screens command the stage ran, limited to the direction themes>
 
-then open the contact sheet it writes.
+then open the contact sheet it writes, `screens-output/index.html`.
 ```
 
 Notes:
@@ -59,7 +61,7 @@ Notes:
 - Drop the row for a third direction when there are two. Add a `C` row when there are three.
 - The contact sheet command is `npm run screens` run with only the direction themes. Write the exact command the stage ran, as the harness defines it, so the engineer can paste it. Never leave the placeholder in the committed README.
 - `<project name>` is the intake sheet's title after `Intake sheet: `. This title replaces the one the fork's skeleton wrote.
-- The image paths are the committed captures per direction (see below). The side-by-side table shows the light captures. The line under it names the mobile ones and links the touch ones; drop the touch links when the brief has no touch group.
+- The image paths are the committed captures per direction (see below). The side-by-side table shows the light captures. The line above it names the brief's main persona, the one the home serves first, and that persona's role. The line under it names the mobile ones and links the touch ones; drop the touch links when the brief has no touch group.
 - "Across the directions" holds what the steward found in every direction, once, so it isn't lost when no direction is flagged for it.
 
 ## Per-direction file
@@ -83,6 +85,8 @@ File: `docs/project/design/directions/<letter>-<name>.md`.
 
 ## Copy voice
 
+For <the page group these strings serve, the one the direction serves first>.
+
 |Where|String|
 |-|-|
 |Empty state|<a real empty state for the main entity, in the glossary's words, that says what to do next>|
@@ -102,7 +106,7 @@ Waiting for the steward's review.
 
 Rules:
 
-- Exactly three copy strings: an empty state, an error and a confirmation, for the main entity, in the words of the page group the direction serves first. Where the glossary gives that entity two names, one per page group, use that group's.
+- Exactly three copy strings: an empty state, an error and a confirmation, for the main entity, in the words of the page group the direction serves first, which the line above the table names. Where the glossary gives that entity two names, one per page group, use that group's.
 - The status tones cover every status of the main workflow entity, in its spec's order, each by the label the screen shows (`Not started`, not `NotStarted`). The lock maps each label back to its enum name. Use only tone names the framework's design system defines. Stage 5's screens show the tones stage 2 wrote, so the steward judges a direction's tones from this table.
 - The three litmus questions the steward asks of every direction: could it belong to 100 companies, does it serve the work or the screenshot, and is every choice intentional. The first judges the visual choices, since the words on screen come from the specs and are the same in every direction. For the third, a demo theme's choices count as the framework's defaults.
 - A direction the steward flags gets one revision. It then goes to the pick with the notes attached.
@@ -143,7 +147,7 @@ The stage commits 8 captures per direction under `docs/project/design/directions
 
 |Page|Capture in the run|Committed as|
 |-|-|-|
-|home|`home-as-<the main persona's role in kebab case>.png`, the home in that role's state|`<letter>-home-light.png`, `<letter>-home-mobile.png`|
+|home|`home-as-<the main persona's role in kebab case>.png`, the home in that role's state, for the main persona the brief names|`<letter>-home-light.png`, `<letter>-home-mobile.png`|
 |list|`<plural>-list-default.png`|`<letter>-list-light.png`, `<letter>-list-mobile.png`|
 |form|`<singular>-edit-default.png`, filled in; `<singular>-form-default.png` when the entity has no edit state|`<letter>-form-light.png`, `<letter>-form-mobile.png`|
 |detail|`<singular>-detail-default.png`|`<letter>-detail-light.png`, `<letter>-detail-mobile.png`|
