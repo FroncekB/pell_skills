@@ -100,11 +100,14 @@ const CLAUDE_PROTECTED = new Set(['repo-standup', 'settings.json', 'settings.loc
 
 // True when any path-like fragment of free text is protected: the whole-text
 // scan for a nested code string, whatever words its shell would split it into.
-export function namesProtectedPath(text, ctx) {
+// For an interpreter's code string (node -e, python -c), no shell expands a glob,
+// so `globs: false` keeps only the variable half of the glob check; a single-quoted
+// one expands no variable either, so `variables: false` drops that half too.
+export function namesProtectedPath(text, ctx, { globs = true, variables = true } = {}) {
   return String(text)
     .split(/[\s"'`;&|<>()=,]+/)
     .filter((f) => /[\\/.~]/.test(f))
-    .some((f) => isProtected(f, ctx) || mixesGlobWithDotFolder(f) || namesHomeGitConfig(f));
+    .some((f) => isProtected(f, ctx) || ((globs || variables) && mixesGlobWithDotFolder(f, { globs })) || namesHomeGitConfig(f));
 }
 
 // True when `p` is a protected location or a folder holding one (so deleting or
@@ -124,21 +127,22 @@ const DOT_FOLDERS = ['.git', '.claude'];
 // True for a word whose glob or variable could expand to a protected folder name,
 // as in `.gi?`, `.cl*` or `$d/.git`, or to a path inside one, as in `.claude/*/x`.
 // Quotes are ignored: PowerShell cmdlets expand wildcards in quoted paths.
-export function mixesGlobWithDotFolder(raw) {
+// `globs: false` counts only variables ($, %), for text no shell globs.
+export function mixesGlobWithDotFolder(raw, { globs = true } = {}) {
   let dynamicBefore = false;
   let folderBefore = false;
   for (const comp of String(raw).replace(/["']/g, '').split(/[\\/]/)) {
-    const dynamic = /[*?[\]$%{}]/.test(comp);
+    const dynamic = (globs ? /[*?[\]$%{}]/ : /[$%]/).test(comp);
     const folder = DOT_FOLDERS.includes(comp.toLowerCase());
     if ((dynamicBefore && folder) || (folderBefore && dynamic)) return true;
     dynamicBefore ||= dynamic;
     folderBefore ||= folder;
     if (dynamic && comp.startsWith('.') && comp.length > 1) {
+      const source = globs
+        ? comp.replace(/[.+^|\\()]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.').replace(/\$|%|\{|\}/g, '.*')
+        : comp.replace(/[.+^|\\()*?[\]{}]/g, '\\$&').replace(/\$|%/g, '.*');
       try {
-        const pattern = new RegExp(
-          `^${comp.replace(/[.+^|\\()]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.').replace(/\$|%|\{|\}/g, '.*')}$`,
-          'i',
-        );
+        const pattern = new RegExp(`^${source}$`, 'i');
         if (DOT_FOLDERS.some((name) => pattern.test(name))) return true;
       } catch {
         return true;

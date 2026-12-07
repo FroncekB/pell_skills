@@ -145,7 +145,7 @@ One line appended per decision a stage makes on the engineer's behalf. The file 
 - <yyyy-MM-dd> | <stage> | <decision> | <reason> | decided by: <engineer, agent or design-intake>
 ```
 
-- `<stage>` is the stage's name, such as `extract`, `generate`, `lock`.
+- `<stage>` is the stage's name: `sources`, `extract`, `generate`, `brief`, `directions`, `lock`, `prototype` or `acceptance`, or, in a line repo-standup writes, its phase.
 - `decided by:` is `engineer` for a correction taken from the approved intake sheet, the agent's name for an agent's decision, and `design-intake` for one the skill makes itself.
 
 ## run-log.md line
@@ -156,11 +156,42 @@ Each stage appends one line at the end of the file, below the title and line the
 - <yyyy-MM-dd> | design-intake <stage> | <minutes> min | <tokens> tokens | <note>
 ```
 
-- `<stage>` is the stage number and name, such as `2 extract`.
-- `<minutes>` is a whole number, from the stage's start commit to the line (`SKILL.md`, "Log").
+- `<stage>` is the stage number and name, with the names in the `decisions.md` line, such as `2 extract`.
+- `<minutes>` is a whole number, from the stage's start commit to the line, less the waits the stage records (`SKILL.md`, "Log").
 - `<tokens>` is a number such as `292k`, or `unknown` when the session reports none (`SKILL.md`, "Log").
-- `<note>` says what the stage added in a few words: the counts, the questions it raised, the check runs that failed, and anything the stage tells the engineer to do, such as regenerating `Initial`.
+- `<note>` says what the stage added in a few words: the counts, the questions it raised, the check runs that failed, and anything the stage tells the engineer to do, such as regenerating `Initial`. It names each wait taken out of the minutes, and says the skill's token share is an estimate when a compaction fell inside the stage.
+- Stages 7 and 8 write the line and its note from their stage notes (below).
 - A stage that hands on a list puts each item on an indented line of its own under its line, as part of the note: `  - <item>`. That holds each flake, parked unit and framework defect, stage 5's demo-theme failures, and stage 7's findings that flagged no unit. The stage's line stays the one line that marks it done.
+
+## Stage notes
+
+`docs/project/stage-<n>/notes.md`, which the skill starts before stage 7's or stage 8's first unit (`stages.md`, "The stage folder"). The fork tool doesn't write it. The skill adds to its sections and never rewrites it whole, so a compaction, a stop or a new session loses nothing. Only the `Estimate:` line is replaced, when the stage estimates again.
+
+```
+# Stage <n> notes
+
+Start commit: <hash>, <ISO time>.
+Estimate: <units> units, about <tokens> worker tokens and <hours> h; <five-hour windows and weekly share, once measured>. Rates: <the seed | the average of units 1 to <k>>.
+
+## Units
+### <k> <first screen's or workflow's name>
+- Rows <n>, stubs <n>. Tokens: implementer <n>, steward <n>, revision <n>. Minutes <n>. Merged <hash> at <time>.
+- Failed rounds, flakes, questions added, decisions.md lines, seams.
+- Findings that flagged nothing; framework defects.
+- Usage: five-hour <a>% to <b>%, weekly <c>% to <d>%.
+
+## Waits
+- <from> to <to>: <why>
+
+## Context readings
+- <time> <tokensUsed>
+```
+
+- `Estimate:` is `stages.md`'s "Sizing a long stage".
+- One block per closed unit, `<k>` counting from 1. Tokens are the `subagent_tokens` of each agent the unit dispatched, by role. Minutes run from the unit's first dispatch to its merge or park, less its waits. A parked unit's first line ends `Parked as <branch> at <time>` instead.
+- Usage is `get_usage`'s `plan.windows`, read before and after the unit.
+- Waits are what the minutes leave out: a stop on the usage limit, an engineer's pause, a wait for the engineer, and the gap before a resume.
+- Context readings are `get_usage`'s `context.tokensUsed`, taken as `SKILL.md`'s "Log" says.
 
 ## sources/README.md
 

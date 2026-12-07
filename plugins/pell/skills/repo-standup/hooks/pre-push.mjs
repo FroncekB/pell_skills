@@ -1,9 +1,10 @@
 // Git pre-push hook, the second layer behind guard.mjs. Git hands it the URL it
 // really pushes to and each ref, so it also catches pushes from scripts and
 // aliases that the command-text layer cannot see. It reads the client repo from
-// .claude/repo-standup/client-repo, which setup pins. Node standard library only.
+// .claude/repo-standup/client-repo in the fork's main checkout, which setup pins. Node standard library only.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { FRAMEWORK_REPO, PREFIX, readClientRepo, repoFromUrl, runsDirectly } from './guard.mjs';
 
 const ZERO = /^0+$/;
@@ -35,11 +36,23 @@ function git(args) {
   return spawnSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 }
 
+// The fork's own checkout: the parent of the common git dir, the same from the main
+// worktree and from any linked one. Null when git fails or the dir is not named .git.
+export function mainWorktreeRoot(cwd = process.cwd()) {
+  const r = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  const dir = r.status === 0 ? r.stdout.trim() : '';
+  return dir && path.basename(dir) === '.git' ? path.dirname(dir) : null;
+}
+
 function main() {
   const url = (process.argv[3] ?? '').trim();
   let result;
   try {
-    const top = git(['rev-parse', '--show-toplevel']).stdout.trim();
+    const top = mainWorktreeRoot();
     const lines = readFileSync(0, 'utf8').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     result = decidePush(url, lines, {
       clientRepo: top ? readClientRepo(top) : null,

@@ -65,7 +65,31 @@ const CODE_FLAGS = {
   node: ['-e', '-p', '--eval', '--print'], nodejs: ['-e', '-p', '--eval', '--print'],
   python: ['-c'], python3: ['-c'], perl: ['-e', '-E'], ruby: ['-e'],
 };
-const SPAWNING_CODE = /git|push|child_process|spawn|exec|subprocess|system/i;
+// git, push and system are whole words, so `isSystem` or `digit` is not a match;
+// exec and popen are prefixes (execSync, execv, Popen); subprocess, spawn, the
+// Windows calls and the pure-Python git library match anywhere
+// (create_subprocess_shell, posix_spawn, ShellExecuteW, CreateProcessW).
+const SPAWNING_CODE = /subprocess|spawn|shellexecute|winexec|createprocess|dulwich|porcelain|\b(git|push|system|child_process)\b|\b(exec|popen)/i;
+// An array's `.push(`, `.push.call(` or `.push.apply(` in a program other than git.
+// It names push after all on a line that names a push target or a git library:
+// git anywhere, even inside a word (require('simple-git')().push(...)), a remote,
+// a URL or a pure-Python git library (dulwich's porcelain.push).
+const METHOD_PUSH = /\.push(?=(\.call|\.apply)?\()/g;
+const PUSH_CONTEXT = /git|remote|bitbucket|dulwich|porcelain|https?:|\b(origin|ssh)\b/i;
+const withoutMethodPush = (text, line) => (PUSH_CONTEXT.test(normalize(line)) ? text : text.replace(METHOD_PUSH, '.'));
+
+// PowerShell evaluates a statement led by a variable, member access, `$_` or string
+// as an expression, and `%` and `?` alone are ForEach-Object and Where-Object. Only
+// `&`, `.`, iex and `.Invoke(` run code from one.
+const psExpression = (raw) => /^[$"']/.test(raw) || raw === '%' || raw === '?';
+// What an expression can run code through: .Invoke( and its kin, [ScriptBlock] and
+// [Diagnostics.Process], not right after a hyphen, where they are a cmdlet's noun or
+// a parameter, as in Get-Process or -ScriptBlock; and COM and .NET members that run
+// a program or a script, wherever they appear.
+const RUNS_CODE = new RegExp([
+  '(?<!-)(invoke|scriptblock|process)', 'comobject', 'wscript\\.shell', 'shell\\.application', 'activator',
+  'addscript', 'addcommand', 'createinstance', 'shellexecute', '\\.(run|exec|start)\\(',
+].join('|'), 'i');
 
 // Words that precede a command without being one.
 const KEYWORDS = new Set(['!', 'then', 'do', 'else', 'elif', 'elseif', 'time', 'if', 'while', 'until']);
@@ -92,7 +116,8 @@ const stripKeywords = (words) => {
 
 // Paths a word may name: itself, what follows `=` (--output=PATH) or an option's
 // `:` (-Path:PATH), and what follows a redirection operator, at the start or inside.
-function pathCandidates(word) {
+// In PowerShell `a,b` is an array, so each part, without its ( ) or quotes, is one too.
+function pathCandidates(word, powershell) {
   const v = word.value;
   const eq = v.indexOf('=');
   const option = v.startsWith('-') && eq > -1;
@@ -102,26 +127,69 @@ function pathCandidates(word) {
     option ? '' : v, eq > -1 ? v.slice(eq + 1) : '', option && redirected === v ? '' : redirected,
     colon > -1 ? v.slice(colon + 1) : '', /[<>]/.test(v) ? v.split(/[<>]/).pop() : '',
   ];
-  return [...new Set(found)].filter((s) => s && /[\\/.~]/.test(s));
+  const parts = powershell ? found.flatMap((s) => s.split(',').map((p) => p.trim().replace(/^[("']+|[)"']+$/g, ''))) : [];
+  return [...new Set([...found, ...parts])].filter((s) => s && /[\\/.~]/.test(s));
+}
+
+// Interpreter options whose value is the next word, so that word doesn't end the options.
+const CODE_VALUE_OPTIONS = {
+  node: ['-r', '--require', '--import', '--loader', '-C', '--conditions', '--input-type'],
+  python: ['-W', '-X'], perl: ['-I'], ruby: ['-I', '-r'],
+};
+
+// An interpreter's code flags (`node -e CODE`) in a command's words: { all, at }.
+// `all` is every code flag's index, wherever it is; the spawning-code check and the
+// literal path scan use it, so an option this doesn't know (`--stack-size 100`)
+// can't hide the code. `at` is the flag the interpreter reads, before the first word
+// that isn't an option or a known option's value (after a script, `-e` is the
+// script's argument), or -1; only its code word loses the glob check.
+function codeFlags(name, command) {
+  if (!Object.hasOwn(CODE_FLAGS, name)) return { all: [], at: -1 };
+  const flags = CODE_FLAGS[name];
+  const all = command.flatMap((w, i) => (i > 0 && flags.includes(w.raw) ? [i] : []));
+  const valued = CODE_VALUE_OPTIONS[name.replace(/js$|3$/, '')] ?? [];
+  let at = -1;
+  for (let i = 1; i < command.length && at === -1; i++) {
+    const raw = command[i].raw;
+    if (flags.includes(raw)) at = i;
+    else if (!raw.startsWith('-')) break;
+    else if (valued.includes(raw)) i += 1;
+  }
+  return { all, at };
 }
 
 // Segment-level path rules: protected paths, globs, deletes, cd and links.
 // `line` is the whole command line.
 function checkPaths(seg, ctx, line, powershell) {
   const words = seg.words;
-  for (const w of words) {
-    if (mixesGlobWithDotFolder(w.raw)) return deny('a glob or variable could name a protected folder');
-    if (namesHomeGitConfig(w.raw)) return deny('the home git config is a protected path');
-    for (const p of pathCandidates(w)) {
-      if (isProtected(p, ctx)) return deny(`${p} is a protected path (.git, the guard's files, or a settings file)`);
-    }
-  }
   const plain = stripKeywords(stripRedirections(words));
   const unwrapped = stripWrappers((stripPsAssignment(plain) ?? plain).filter((w) => !/^[A-Za-z_]\w*=/.test(w.raw)));
   const command = unwrapped.words;
+  const name = command.length > 0 ? commandName(command[0].value) : '';
+  const flags = codeFlags(name, command);
+  const codes = flags.all.map((at) => command[at + 1]);
+  const read = flags.at === -1 ? undefined : command[flags.at + 1];
+  for (const w of words) {
+    // No shell globs the code string an interpreter reads, so a regex's `.*` or an
+    // index's `[0]` is not a glob. Unless single-quoted, it still expands variables.
+    if (w === read) {
+      if (namesProtectedPath(w.value, ctx, { globs: false, variables: !/^'[^']*'$/.test(w.raw) })) {
+        return deny('the code string names a protected path');
+      }
+      continue;
+    }
+    // Any other word after a code flag keeps every check, and the literal scan too.
+    if (codes.includes(w) && namesProtectedPath(w.value, ctx, { globs: false, variables: false })) {
+      return deny('the code string names a protected path');
+    }
+    if (mixesGlobWithDotFolder(w.raw)) return deny('a glob or variable could name a protected folder');
+    if (namesHomeGitConfig(w.raw)) return deny('the home git config is a protected path');
+    for (const p of pathCandidates(w, powershell)) {
+      if (isProtected(p, ctx)) return deny(`${p} is a protected path (.git, the guard's files, or a settings file)`);
+    }
+  }
   if (command.length === 0) return null;
-  const name = commandName(command[0].value);
-  const args = command.slice(1).flatMap(pathCandidates);
+  const args = command.slice(1).flatMap((w) => pathCandidates(w, powershell));
   if (DELETE_VERBS.has(name) && args.some((p) => containsProtected(p, ctx))) {
     return deny('deleting or moving a folder that holds a protected path is not allowed');
   }
@@ -178,6 +246,37 @@ function checkConfig(values) {
   return writes ? writeCheck(keys[0]) : null;
 }
 
+// Bash runs a double-quoted "$DIR/name" as the file `name` in that folder, with no
+// word splitting, as `bash <path>` would. Its literal last component is the program:
+// allowed unless it is git, a shell, an interpreter or a wrapper. Unquoted, word
+// splitting could turn the word into any command.
+function runsLiteralFile(raw) {
+  const last = /^"[^"]*\/([^"/]*)"$/.exec(raw)?.[1];
+  if (!last || /[$%`*?[\]{}\\]/.test(last)) return false;
+  const name = commandName(last);
+  return name !== 'git' && !INTERPRETERS.has(name) && !Object.hasOwn(CODE_FLAGS, name) && !WRAPPER.test(name);
+}
+
+// How a PowerShell statement starts. `. $x`, `. "$x"`, `. (...)` and `. {...}`
+// dot-source dynamic code, as `& $x` runs it; a lone `.` is one whose `(` or `{` the
+// lexer split off. A statement led by an expression runs no command, so it is allowed
+// unless the line names git or push, or something an expression can run code through.
+// Nested code the outer shell expanded gets no such allowance: its `$a` was replaced
+// by text the inner shell runs. Returns a verdict, or undefined to judge the words
+// as a command.
+function judgePsLead(words, call, env) {
+  const first = words[0].raw;
+  const operand = words[1] ?? { raw: '(', value: '(' };
+  const dynamic = /^[$({]/.test(operand.raw) || (/^["']/.test(operand.raw) && operand.value.startsWith('$'));
+  if (first === '.' && dynamic) return deny('dynamic execution: . followed by a variable or expression');
+  if (call || env.expanded || !psExpression(first)) return undefined;
+  const flat = normalize(env.line);
+  if (/\b(git|push)\b/i.test(flat) || RUNS_CODE.test(flat)) {
+    return deny('a PowerShell expression on a line that names git, push, or something that runs code (Invoke, ScriptBlock, Process, COM)');
+  }
+  return null;
+}
+
 // Judge one segment. Returns { allow: false, reason }, { push } for a push
 // segment, or null for a harmless one.
 function judgeSegment(seg, env) {
@@ -188,7 +287,7 @@ function judgeSegment(seg, env) {
   if (seg.condition && SUCCESS_CONDITION.test(text)) return null;
   // A heredoc body is stdin, not words, but it still counts as naming push.
   const heredocs = seg.words.map((w) => w.heredoc ?? '').join('\n');
-  const pushNamed = namesPush(text) || namesPush(heredocs);
+  const pushNamed = namesPush(withoutMethodPush(text, env.line)) || namesPush(withoutMethodPush(heredocs, env.line));
   const gitNamed = namesGit(text);
   const stdinCode = seg.piped || seg.words.some((w) => /^[0-9]*</.test(w.raw));
 
@@ -200,18 +299,28 @@ function judgeSegment(seg, env) {
     words = words.slice(assigns);
   }
 
-  // PowerShell assignment: judge what follows the `=` as the command.
+  // PowerShell assignment: judge what follows the `=` as the command. In code an
+  // outer shell expanded, the variable it leads with was replaced by text.
   const assigned = stripPsAssignment(words);
+  if (assigned && env.expanded) return deny('the command word is a variable or expression');
   if (assigned) return assigned.length > 0 ? judgeSegment({ words: assigned, piped: seg.piped, dynamicCall: false }, env) : null;
+  if (env.tool === 'PowerShell') {
+    const verdict = judgePsLead(words, seg.call, env);
+    if (verdict !== undefined) return verdict;
+  }
 
   const unwrapped = stripWrappers(words);
   if (unwrapped.problem) return deny(unwrapped.problem);
+  // A wrapper's own command word ("$D/sudo") is a command word too.
+  const dynamicWord = (w) => /[$%]/.test(w.raw) && !(env.tool === 'Bash' && !env.expanded && runsLiteralFile(w.raw));
+  if ([...unwrapped.heads, ...unwrapped.words.slice(0, 1)].some(dynamicWord)) {
+    return deny('the command word is a variable or expression');
+  }
   if (unwrapped.wrapped) {
     if (unwrapped.words.length === 0) return null;
     if (gitNamed) return deny('a wrapper runs git');
     words = unwrapped.words;
   }
-  if (/[$%]/.test(words[0].raw)) return deny('the command word is a variable or expression');
   const name = commandName(words[0].value);
   if (ALWAYS_DENIED_COMMANDS.has(name)) return deny(`${name} evaluates text as code`);
   if (stdinCode && INTERPRETERS.has(name)) return deny('a pipe, redirect or substitution into an interpreter runs text as code');
@@ -221,14 +330,19 @@ function judgeSegment(seg, env) {
     if (nested?.deny) return deny(nested.deny);
     if (pushNamed) return deny('a program other than git names push');
     if (nested) {
-      const inner = decide(nested.tool, nested.code, env.repo);
+      // The outer shell expands the code words first, unless they are single-quoted
+      // in Bash code that nothing expanded already.
+      const literal = env.tool === 'Bash' && !env.expanded
+        && words.slice(nested.outer.length).every((w) => /^'[^']*'$/.test(w.raw));
+      const inner = decide(nested.tool, nested.code, env.repo, 'command', !literal);
       if (!inner.allow) return inner;
       if (namesProtectedPath(nested.code, env.ctx)) return deny('the code string names a protected path');
       if (namesGit(nested.outer.map((w) => w.raw).join(' '))) return deny('a wrapper runs git');
       return null;
     }
-    const codeFlag = CODE_FLAGS[name]?.some((f) => words.some((w) => w.raw === f));
-    if ((codeFlag || (CODE_FLAGS[name] && stdinCode)) && SPAWNING_CODE.test(`${normalize(text)}\n${heredocs}`)) {
+    const runsCode = codeFlags(name, words).all.length > 0 || (Object.hasOwn(CODE_FLAGS, name) && stdinCode);
+    const code = withoutMethodPush(`${normalize(text)}\n${heredocs}`, env.line);
+    if (runsCode && SPAWNING_CODE.test(code)) {
       return deny(`${name} code that names git, push or process spawning is not allowed`);
     }
     if (gitNamed && WRAPPER.test(normalize(text))) return deny('a wrapper runs git');
@@ -293,8 +407,9 @@ export function repoFromUrl(url) {
 // PowerShell for the PowerShell tool, and as Bash for any other tool (Bash, Monitor,
 // an MCP terminal). A `path` field is a file path, for any tool (Edit, Write,
 // NotebookEdit, MultiEdit, a tool not yet invented). Bash and PowerShell default
-// to `command`, every other tool to `path`.
-export function decide(toolName, command, repo, field = SHELL_TOOLS.has(toolName) ? 'command' : 'path') {
+// to `command`, every other tool to `path`. `expanded` marks nested code an outer
+// shell expanded before the inner shell runs it.
+export function decide(toolName, command, repo, field = SHELL_TOOLS.has(toolName) ? 'command' : 'path', expanded = false) {
   const ctx = repo.pathContext ? repo.pathContext() : pathContext();
   if (field !== 'command') {
     return isProtected(String(command ?? ''), ctx)
@@ -316,7 +431,7 @@ export function decide(toolName, command, repo, field = SHELL_TOOLS.has(toolName
     return deny(`cannot classify the command (${problems[0]}), and it names git or push`);
   }
 
-  const env = { tool: powershell ? 'PowerShell' : 'Bash', repo, ctx };
+  const env = { tool: powershell ? 'PowerShell' : 'Bash', repo, ctx, line: text, expanded };
   for (const segment of segments) {
     const pathVerdict = checkPaths(segment, ctx, text, powershell);
     if (pathVerdict) return pathVerdict;

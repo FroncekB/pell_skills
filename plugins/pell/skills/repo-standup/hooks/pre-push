@@ -1,2 +1,2 @@
 #!/bin/sh
-exec node "$(git rev-parse --show-toplevel)/.claude/repo-standup/pre-push.mjs" "$@"
+exec node "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.claude/repo-standup/pre-push.mjs" "$@"

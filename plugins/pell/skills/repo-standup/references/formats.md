@@ -17,10 +17,12 @@ Rules for all files:
 
 ## status.md
 
-Read first by every session. Kept short. The lines come in this order, one each:
+Read first by every session. Kept short. Under its title it keeps the one-line description the framework's fork tool wrote, as every pack file does. The lines come in this order, one each:
 
 ```
 # Status
+
+<the fork tool's description line>
 
 - Phase: intake
 - State: running
@@ -41,7 +43,7 @@ Read first by every session. Kept short. The lines come in this order, one each:
 |Staging|Written only when staging is skipped: `skipped, no Azure module`. Omitted otherwise.|
 |Updated|`<yyyy-MM-dd HH:mm>`, local time|
 |Next|up to three movable units from `scoreboard`, in order, or `none`|
-|Scoreboard|the `States:` line of the command's output, without its label|
+|Scoreboard|the `States:` line of the command's output, without its label. Written from phase 6 on.|
 
 ## queue.md
 
@@ -128,7 +130,7 @@ Design intake's file. Design intake writes its lines in its own shape and the or
 - `<minutes>` is a number, from the unit's start commit to the line, or `unknown`.
 - `<tokens>` is a number such as `310k`, or `unknown`. An unknown figure is never written as `0`.
 - `<outcome>` is exactly one of the words below, followed by `:` and the note.
-- The note ends with the tokens by model, as `opus <n>, sonnet <n>`, with `k` or `m` allowed on each count. Write no other word followed by a number that reads like `opus 3` in a note, because the reader takes every such pair as a model's tokens.
+- The note ends with the tokens by model, as `opus <n>, sonnet <n>`, with `k` or `m` allowed on each count. The conductor's share goes under `opus` when the session runs a model the split has no word for. Write no other word followed by a number that reads like `opus 3` in a note, because the reader takes every such pair as a model's tokens.
 - When the conductor's own tokens are unknown, the note says `workers only` before the tokens by model.
 - A `phase` line carries only tokens that no other line counts: no unit's line and no `queue` line. So the cost tables can sum every line.
 
@@ -145,7 +147,7 @@ Design intake's file. Design intake writes its lines in its own shape and the or
 |`stopped`|The run stopped|`3 parks in a row; opus 0, sonnet 0`|
 |`queue`, an audit|An integration-gap audit ran|`audit, 2 fix units; opus 60k, sonnet 0`|
 |`queue`, a hardening pass|A hardening pass ran|`hardening pass, 3 fix units; opus 240k, sonnet 30k`|
-|`queue`|The queue was built or changed|`built, 14 units; opus 80k, sonnet 0`|
+|`queue`|The queue was built or changed|`built, 14 units; estimate: 9.8m tokens, 16 h, the seed, a guess; opus 80k, sonnet 0`|
 
 Full lines, one per shape. The `notified` line carries no token figure, so its minutes and tokens are `0`:
 
@@ -155,7 +157,7 @@ Full lines, one per shape. The `notified` line carries no token figure, so its m
 - 2026-11-16 15:12 | repo-standup workflows - | 0 min | 0 tokens | notified: through Q-7; alerts: none
 ```
 
-The `notified` line's note is `through Q-<n>; alerts: <comma list or none>`. `Q-<n>` is the highest question number the notification covers, which is how `scoreboard` knows what is new. `<comma list>` is `none`, or the alerts that notification carried plus every `parked-twice U-<n>` the previous `notified` line named, separated by `, `. The scoreboard reads only the last `notified` line, and a unit parked twice stays parked, so carrying those entries forward keeps it from raising them again. The words are the scoreboard's own: `blocked-over-30`, and `parked-twice U-<n>` with one entry per unit, as in `alerts: blocked-over-30, parked-twice U-7, parked-twice U-9`. A third word, `security`, is the skill's own, for a high or critical security finding. The scoreboard doesn't print or de-duplicate it and ignores words it doesn't print, so the skill itself sends the security alert once per finding. When the notification tool is missing or doesn't send, the message goes in chat and the note adds `; chat only`.
+The `notified` line's note is `through Q-<n>; alerts: <comma list or none>`. `Q-<n>` is the highest question number the notification covers, or the last `notified` line's `Q-<n>` when it covers none. That is how `scoreboard` knows what is new. `<comma list>` is `none`, or the alerts that notification carried plus every `parked-twice U-<n>` the previous `notified` line named, separated by `, `. The scoreboard reads only the last `notified` line, and a unit parked twice stays parked, so carrying those entries forward keeps it from raising them again. The words are the scoreboard's own: `blocked-over-30`, and `parked-twice U-<n>` with one entry per unit, as in `alerts: blocked-over-30, parked-twice U-7, parked-twice U-9`. A third word, `security`, is the skill's own, for a high or critical security finding. The scoreboard doesn't print or de-duplicate it and ignores words it doesn't print, so the skill itself sends the security alert once per finding. When the notification tool is missing or doesn't send, the message goes in chat and the note adds `; chat only`.
 
 **Lists.** Design intake's lines can carry lists. Each item sits on its own indented line under the stage's line, as `  - <item>`. The reader joins those lines into the note of the line above, so an indented line belongs to the line it follows. The orchestrator writes none of its own, and puts no unrelated line between a design intake line and its list.
 
@@ -165,7 +167,7 @@ The `notified` line's note is `through Q-<n>; alerts: <comma list or none>`. `Q-
 - The conductor's share is the difference in `mcp__ccd_session_mgmt__get_usage` between the unit's start and its end.
 - When that tool can't be loaded, the note says `workers only`.
 - The figures track context, so they understate billing. The cost report says so, and its dollar column is a floor.
-- `opus <n>, sonnet <n>` splits the same total by the model each worker ran on, with the conductor's share under the session's own model.
+- `opus <n>, sonnet <n>` splits the same total by the model each worker ran on, with the conductor's share under the session's own model, or under `opus` when the split has no word for that model.
 
 ## Notifications
 
@@ -174,6 +176,7 @@ Sent with `PushNotification`: one line, under 200 characters. `<counts>` is `<n>
 |Notification|Wording|
 |-|-|
 |Question batch|`<n> questions added; the riskiest: Q-<n>, <question>`|
+|Phase 6's estimate (`loop.md`, "Building the queue")|`Phase 6 estimate: <n> units, about <tokens> tokens and <hours> h<limits>. Rates: <rates>.` `<limits>` is `; about <n> five-hour windows and <n>% of the weekly limit` once a unit has measured them, and empty before. `<rates>` is `the seed, a guess` or `the average of <k> merged units`.|
 |Alert, a security finding|`Alert: high security finding on U-<n>; the merge is blocked. <counts>`|
 |Alert, parked twice|`Alert: U-<n> has parked twice. <counts>`|
 |Alert, blocked share|`Alert: <n>% of the remaining requirements are blocked on the client or on access. <counts>`|
@@ -193,7 +196,7 @@ The reason in a stop is one of:
 |`an uncommitted file no unit wrote: <path>`|A file outside `docs/project/` was left uncommitted at a unit boundary|
 |`scoreboard: <the diagnostic>`|The scoreboard exited 1 on a line the engineer wrote|
 
-Phase 9's own reason, when the run ends with `State: done`, is in `handoff.md`. The same reason follows `stopped:` in `status.md`, as `State: stopped: guard not loaded; open a new session in the fork folder`. Every stop but the guard check's runs the handoff's final sequence before its notification (`handoff.md`, "The final sequence"), so the Stop row's path is always written. The guard stop writes no handoff, and its notification has its own wording, in the row above.
+Phase 9's own reason, when the run ends with `State: done`, is in `handoff.md`. The same reason follows `stopped:` in `status.md`, as `State: stopped: guard not loaded; open a new session in the fork folder`. Every stop but the guard check's and the engineer's pause runs the handoff's final sequence before its notification (`handoff.md`, "The final sequence"), so the Stop row's path is always written. The guard stop writes no handoff, and its notification has its own wording, in the row above. The engineer's pause writes no handoff and sends no notification.
 
 ## Commit messages
 
@@ -203,7 +206,7 @@ Phase 9's own reason, when the run ends with `State: done`, is in `handoff.md`. 
 |A unit merges, or is marked merged as already verified|`Unit U-<n>: <title>`|
 |The conductor commits an engineer's edits to the pack|`Repo standup: the engineer's edits`|
 |Setup writes `status.md`|`Repo standup: setup`|
-|`status.md` alone, never inside another commit: `State: running` when a session carries on, before a design intake call, or at a checkpoint; or `run-log.md` alone, after the handoff's stop notification|`Repo standup: status`|
+|`status.md`, the run's own `phase` and `notified` lines in `run-log.md`, or both, never inside another commit: `State: running` when a session carries on; whichever of them changed, before a design intake call; a checkpoint's `State: waiting on` with its `notified` line; a phase end's `phase` line with its `status.md` change; or `run-log.md` alone, after the handoff's stop notification, or after design intake's estimate or question batch in its stages 7 and 8|`Repo standup: status`|
 |The queue is built or changed, or a unit goes back after a `failed-env`|`Repo standup: the queue`|
 |An attempt fails|`Repo standup: U-<n> attempt failed`|
 |A unit parks|`Repo standup: U-<n> parked`|
@@ -214,7 +217,8 @@ Phase 9's own reason, when the run ends with `State: done`, is in `handoff.md`. 
 |A fix round, on the unit's branch|`Unit U-<n>: <title>, fix`|
 |A `review` unit's `reviews.md` rows, on its branch|`Unit U-<n>: <title>, reviews`|
 |What is left on a unit's branch when the conductor leaves it|`Unit U-<n>: <title>, left over`|
+|The unit's tree, on its branch, when the engineer pauses mid-unit|`Unit U-<n>: <title>, part way`, then a second `-m`, `Before the pause: <minutes> min, <tokens> tokens; opus <n>, sonnet <n>`, the attempt's figures so far by the run-log line's rules|
 |The performance smoke test, on `perf/smoke`|`Performance smoke test`|
-|The handoff is written: in phase 9, and at every other stop but the guard check's|`Repo standup: handoff`|
+|The handoff is written: in phase 9, and at every other stop but the guard check's and the engineer's pause|`Repo standup: handoff`|
 
 These are the conductor's commits, and the worker commits whose subjects it names. Design intake's stage commits keep design intake's own messages. Every message in this table ends with the co-author line the session was given for its commits, as a last `-m`. The fork's `CLAUDE.md` names no line of its own, so when the session was given none, the message ends without one.

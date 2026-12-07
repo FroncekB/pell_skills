@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, copyFileSync, readFileSync, chmodSync } from 'node:fs';
+import { mkdirSync, writeFileSync, copyFileSync, readFileSync, chmodSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tempDir } from './helpers.mjs';
-import { decidePush } from '../../plugins/pell/skills/repo-standup/hooks/pre-push.mjs';
+import { decidePush, mainWorktreeRoot } from '../../plugins/pell/skills/repo-standup/hooks/pre-push.mjs';
 
 const HOOKS = fileURLToPath(new URL('../../plugins/pell/skills/repo-standup/hooks/', import.meta.url));
 const PREFIX = 'repo-standup guard: ';
@@ -70,7 +70,68 @@ test('refuses a malformed line', () => {
 test('the pre-push shim runs the fork copy of pre-push.mjs', () => {
   const shim = readFileSync(path.join(HOOKS, 'pre-push'), 'utf8');
   assert.match(shim, /^#!\/bin\/sh\n/);
-  assert.match(shim, /exec node "\$\(git rev-parse --show-toplevel\)\/\.claude\/repo-standup\/pre-push\.mjs" "\$@"/);
+  assert.match(
+    shim,
+    /exec node "\$\(dirname "\$\(git rev-parse --path-format=absolute --git-common-dir\)"\)\/\.claude\/repo-standup\/pre-push\.mjs" "\$@"/,
+  );
+});
+
+const same = (a, b) => {
+  const norm = (p) => (process.platform === 'win32' ? realpathSync(p).toLowerCase() : realpathSync(p));
+  return norm(a) === norm(b);
+};
+
+// A fork with the hook installed the way setup does it, plus a linked worktree.
+function forkWithWorktree() {
+  const root = tempDir('pre-push-wt-');
+  const main = path.join(root, 'main');
+  const wt = path.join(root, 'wt');
+  mkdirSync(main);
+  assert.equal(git(main, 'init', '-q', '-b', 'main').status, 0);
+  git(main, 'config', 'user.email', 't@example.test');
+  git(main, 'config', 'user.name', 't');
+  git(main, 'config', 'commit.gpgsign', 'false');
+  assert.equal(git(main, 'commit', '-q', '--allow-empty', '-m', 'init').status, 0);
+  assert.equal(git(main, 'worktree', 'add', '-q', wt, '-b', 'wt').status, 0);
+  const fork = path.join(main, '.claude', 'repo-standup');
+  mkdirSync(fork, { recursive: true });
+  writeFileSync(path.join(fork, 'client-repo'), 'pellsoftware/acme\n');
+  for (const f of ['shell-words.mjs', 'protected-paths.mjs', 'guard.mjs', 'pre-push.mjs']) {
+    copyFileSync(path.join(HOOKS, f), path.join(fork, f));
+  }
+  const hook = path.join(main, '.git', 'hooks', 'pre-push');
+  writeFileSync(hook, readFileSync(path.join(HOOKS, 'pre-push'), 'utf8').replace(/\r\n/g, '\n'));
+  chmodSync(hook, 0o755);
+  return { main, wt, hook };
+}
+
+test('mainWorktreeRoot finds the main checkout from a linked worktree and from the main one', () => {
+  const { main, wt } = forkWithWorktree();
+  assert.ok(same(mainWorktreeRoot(wt), main));
+  assert.ok(same(mainWorktreeRoot(main), main));
+});
+
+test('mainWorktreeRoot is null when git fails', () => {
+  assert.equal(mainWorktreeRoot(path.join(tempDir('pre-push-none-'), 'missing')), null);
+});
+
+test('the installed hook runs from a linked worktree', () => {
+  const { main, wt, hook } = forkWithWorktree();
+  const FRAMEWORK = 'git@ssh.bitbucket.org:pellsoftware/pell_web_app_framework.git';
+  const fromWt = spawnSync('sh', [hook, 'origin', FRAMEWORK], {
+    cwd: wt,
+    encoding: 'utf8',
+    input: `refs/heads/main ${A} refs/heads/main ${ZERO}\n`,
+  });
+  assert.notEqual(fromWt.status, 0);
+  assert.match(fromWt.stderr, /the push URL is the framework repo/);
+  assert.doesNotMatch(fromWt.stderr, /Cannot find module/);
+  const fromMain = spawnSync('sh', [hook, 'origin', URL_OK], {
+    cwd: main,
+    encoding: 'utf8',
+    input: `refs/heads/main ${A} refs/heads/main ${ZERO}\n`,
+  });
+  assert.equal(fromMain.status, 0, fromMain.stderr);
 });
 
 function git(cwd, ...args) {

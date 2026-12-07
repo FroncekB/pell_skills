@@ -1,6 +1,6 @@
 # The handoff
 
-Written in phase 9, and at every other stop but the guard check's, which writes none (`SKILL.md`, "To stop"). Everything is under `docs/project/`, and its reader is the Pell engineer who will own the project, not the client. `<skill>` is `${CLAUDE_PLUGIN_ROOT}/skills/repo-standup`, `<Code>` is `client.yaml`'s `name.code`.
+Written in phase 9, and at every other stop but the guard check's and the engineer's pause, which write none (`SKILL.md`, "To stop"). Everything is under `docs/project/`, and its reader is the Pell engineer who will own the project, not the client. `<skill>` is `${CLAUDE_PLUGIN_ROOT}/skills/repo-standup`, `<Code>` is `client.yaml`'s `name.code`.
 
 ## The reading order
 
@@ -14,7 +14,7 @@ Written in phase 9, and at every other stop but the guard check's, which writes 
 
 ## The final sequence
 
-Phase 9 runs it with `done` as the reason, and every other stop but the guard check's runs it with its own (`SKILL.md`, "To stop").
+Phase 9 runs it with `done` as the reason, and every other stop but the guard check's and the engineer's pause runs it with its own (`SKILL.md`, "To stop").
 
 1. Run every check with every theme (`npm run screens`). At an environment failure (`failed-env twice in a row, ...`) the checks can't run: skip this step. At any other stop, a check that fails is noted, not fixed.
 2. Run `scoreboard --cost --rates <skill>/rates.json`. It rewrites `scoreboard.md` and the tables in `cost-report.md`. When it can't run, as when the environment failure took the SDK, or exits 1, as at a `scoreboard:` stop, leave both files as they are.
@@ -34,7 +34,7 @@ The conductor gives the writer the reason, and writes the same one to `status.md
 |Today is past `Stop date`|`State: stopped: the stop date has passed`|`the stop date has passed`|
 |Any other stop|`State: stopped: <reason>`, from `formats.md`'s reasons table|that reason|
 
-`done` means only that nothing could move when the run stopped. The next session runs the scoreboard again and resumes if an answer or an edit made a unit movable. Every stop but the guard check's writes the handoff, and each later one rewrites it (A resumed run, below).
+`done` means only that nothing could move when the run stopped. The next session runs the scoreboard again and resumes if an answer or an edit made a unit movable. Every stop but the guard check's and the engineer's pause writes the handoff, and each later one rewrites it (A resumed run, below).
 
 Phase 9's notification is `formats.md`'s Stop row, with the reason from the table above (`nothing movable` for `done`).
 

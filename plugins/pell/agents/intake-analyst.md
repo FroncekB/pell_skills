@@ -116,6 +116,7 @@ It writes nothing. It prints `<file>:<line>:<column>: <message>` for each proble
 - One role per persona who signs in, in `<Code>.API/Configuration/default-roles.json`, beside the roles already there and in their shape, with `isSystem: false` and `requiresMfa: false`: stage 8's acceptance scenarios sign in as these roles through a helper that can't answer an MFA challenge. A source that asks for MFA on a role is a requirement, not this setting. Never remove or rename one. Name it as the client names the role.
 - A persona who may do everything, users and roles included, takes the existing `Administrator` role rather than a new one.
 - Entity permissions go only in each spec's `defaultRoles`, never in a role's `permissions` list. Grant the least that every item's stories need, read across the items: `ViewAssigned` and `EditAssigned` for a role that works only its own records, `View`, `Create`, `Edit` and `Delete` as the stories ask, and an action's own permission to the role that takes the action.
+- **Check each grant against what the SOW limits**, such as a field only some roles may read, or a status after which a record must not change. Narrow each grant as far as the spec can, and name each gap it can't close on the sheet's "Where the SOW and the framework disagree" table.
 - A persona who never signs in gets no role. `personas.md` says `does not sign in`.
 
 ## The intake sheet

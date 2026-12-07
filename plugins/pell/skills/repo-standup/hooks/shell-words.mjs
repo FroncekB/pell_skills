@@ -3,10 +3,12 @@
 // what it cannot classify. It runs nothing. Node standard library only.
 //
 // parseShell(text, shell) returns
-//   segments: [{ words, piped, dynamicCall, condition }]
+//   segments: [{ words, piped, dynamicCall, call, condition }]
 //     words:       [{ raw, value }]  raw keeps quotes and escapes, value drops them
 //     piped:       the segment follows a single `|`
 //     dynamicCall: the segment starts with `&` followed by `$`, `(` or `{`
+//     call:        the segment starts with `&` followed by anything else, a name or
+//                  a quoted path that PowerShell runs as a command
 //     condition:   the segment is a PowerShell `if (...)` or `elseif (...)` condition
 //   problems: strings naming input the lexer cannot classify
 //   fatal:    input the lexer may split differently from the shell, which is
@@ -15,6 +17,11 @@
 // shell is 'bash' or 'powershell'. They differ on the escape character (`\` in
 // Bash, the backtick in PowerShell), on backticks (command substitution in Bash),
 // on `''` and `""` inside quotes, on `$'...'` and on here-strings and smart quotes.
+// In PowerShell a `&` is always the call operator, even after an assignment.
+//
+// A Bash `$'...'` (ANSI-C) string is decoded into its word's value as Bash decodes
+// it, so the path rules see the text Bash would pass. One that decodes to text
+// naming git or push is fatal.
 //
 // Nested $( ), backticks (Bash), <( ) and >( ) are parsed too, and their segments
 // are added to the same list, so a command hidden inside one is judged like any other.
@@ -83,6 +90,47 @@ function heredocBodies(text, start, pending) {
   return { bodies, end: i, closed };
 }
 
+const ANSI_C_LETTERS = { a: 7, b: 8, e: 27, E: 27, f: 12, n: 10, r: 13, t: 9, v: 11, '\\': 92, "'": 39, '"': 34, '?': 63 };
+// The most hex digits each of \x, \u and \U takes.
+const ANSI_C_HEX = { x: 2, u: 4, U: 8 };
+
+// The text between `$'` and `'`, decoded as Bash decodes it: letter escapes, \nnn
+// octal, \xHH, \uHHHH, \UHHHHHHHH and \cX. An unknown escape keeps its backslash,
+// and the value ends at a NUL, since Bash's strings cannot hold one.
+function decodeAnsiC(body) {
+  let out = '';
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i];
+    const e = body[i + 1];
+    if (c !== '\\' || e === undefined) { out += c; continue; }
+    i += 1;
+    if (Object.hasOwn(ANSI_C_LETTERS, e)) { out += String.fromCharCode(ANSI_C_LETTERS[e]); continue; }
+    if (/[0-7]/.test(e)) {
+      const digits = /^[0-7]{1,3}/.exec(body.slice(i))[0];
+      out += String.fromCharCode(parseInt(digits, 8) & 0xff);
+      i += digits.length - 1;
+      continue;
+    }
+    if (Object.hasOwn(ANSI_C_HEX, e)) {
+      const digits = new RegExp(`^[0-9A-Fa-f]{1,${ANSI_C_HEX[e]}}`).exec(body.slice(i + 1))?.[0];
+      const code = digits ? parseInt(digits, 16) : -1;
+      // No digits, or past the last code point: the escape stays as written.
+      if (code < 0 || code > 0x10ffff) { out += `\\${e}`; continue; }
+      out += String.fromCodePoint(code);
+      i += digits.length;
+      continue;
+    }
+    if (e === 'c' && body[i + 1] !== undefined) {
+      const x = body[i + 1];
+      out += String.fromCharCode(x === '?' ? 0x7f : x.toUpperCase().charCodeAt(0) & 0x1f);
+      i += 1;
+      continue;
+    }
+    out += `\\${e}`;
+  }
+  return out.split('\0')[0];
+}
+
 // Index of the `)` matching the `(` at `open`, skipping quotes, escapes and Bash
 // heredoc bodies; -1 when unmatched. Inside (( )), and throughout when `arith`
 // is set, `<<` is a shift, not a heredoc.
@@ -124,6 +172,7 @@ function lex(text, out, ps, arith = false) {
   let cur = null;
   let piped = false;
   let dynamicCall = false;
+  let call = false;
   let condition = false; // the next segment is a PowerShell if/elseif condition
   let i = 0;
 
@@ -140,13 +189,14 @@ function lex(text, out, ps, arith = false) {
   const endSegment = (nextPiped) => {
     endWord();
     if (words.length > 0 || dynamicCall) {
-      out.segments.push({ words, piped, dynamicCall, condition });
+      out.segments.push({ words, piped, dynamicCall, call, condition });
       piped = nextPiped;
     } else {
       piped = piped || nextPiped;
     }
     words = [];
     dynamicCall = false;
+    call = false;
     condition = false;
   };
   const separator = (length, nextPiped = false) => {
@@ -215,10 +265,13 @@ function lex(text, out, ps, arith = false) {
     if (c === '&') {
       if (next === '&') { separator(2); continue; }
       if (cur && (text[i - 1] === '>' || text[i - 1] === '<')) { add(c); i += 1; continue; }
+      // `$x = & $y` runs $y: what follows the `&` is judged as a call, not an expression.
+      if (ps) endSegment(false);
       if (words.length === 0 && !cur) {
         let j = i + 1;
         while (text[j] === ' ' || text[j] === '\t') j += 1;
         if (text[j] === '$' || text[j] === '(' || text[j] === '{') dynamicCall = true;
+        else call = true;
         i += 1;
         continue;
       }
@@ -353,11 +406,13 @@ function lex(text, out, ps, arith = false) {
       continue;
     }
     if (!ps && c === '$' && next === "'") {
-      out.problems.push('ANSI-C quoting');
       let j = i + 2;
       while (j < n && text[j] !== "'") j += text[j] === '\\' ? 2 : 1;
+      if (j >= n) out.problems.push('unterminated quote');
       const end = Math.min(j + 1, n);
-      add(text.slice(i, end), text.slice(i + 2, j));
+      const value = decodeAnsiC(text.slice(i + 2, Math.min(j, n)));
+      if (/\b(git|push)\b/i.test(value)) out.fatal.push('an ANSI-C string that names git or push');
+      add(text.slice(i, end), value);
       i = end;
       continue;
     }
@@ -481,16 +536,19 @@ export function stripPsAssignment(words) {
 }
 
 // The words left once leading wrappers (env, nohup, timeout, nice, sudo, command,
-// exec, xargs) and their options are skipped: { words, wrapped, wrappers, problem }.
+// exec, xargs) and their options are skipped: { words, wrapped, wrappers, heads,
+// problem }. wrappers holds their names, heads their command words.
 export function stripWrappers(words) {
   let rest = words;
   let wrapped = false;
   const wrappers = [];
+  const heads = [];
   while (rest.length > 0 && Object.hasOwn(WRAPPER_VALUE_OPTIONS, commandName(rest[0].value))) {
     const name = commandName(rest[0].value);
     const valued = WRAPPER_VALUE_OPTIONS[name];
     wrapped = true;
     wrappers.push(name);
+    heads.push(rest[0]);
     let i = 1;
     while (i < rest.length) {
       const v = rest[i].value;
@@ -499,14 +557,14 @@ export function stripWrappers(words) {
       i += 1;
       if (v === '--') break;
       if (name === 'env' && (/^-[^-]*S/.test(v) || v.startsWith('--split-string'))) {
-        return { words: [], wrapped, wrappers, problem: 'env -S splits a string into a command' };
+        return { words: [], wrapped, wrappers, heads, problem: 'env -S splits a string into a command' };
       }
       if (valued.includes(v)) i += 1;
     }
     if (name === 'timeout') i += 1;
     rest = rest.slice(i);
   }
-  return { words: rest, wrapped, wrappers };
+  return { words: rest, wrapped, wrappers, heads };
 }
 
 // Remove redirections (2>&1, 2>$null, *>$null, > file, < file) from a segment's words.

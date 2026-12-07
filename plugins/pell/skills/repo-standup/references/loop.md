@@ -1,6 +1,6 @@
 # Repo standup: the work loop
 
-How phases 6 and 7 run, one unit at a time. `SKILL.md` holds the rules every phase shares: where the run stands, where the engineer answers, the commit and push rules with the commands the guard denies, and the stops, alerts and question batches. Every stop below but the guard check's runs the handoff's final sequence (`SKILL.md`, "To stop"). `formats.md`, beside this file, holds the shape of every file the run writes and the wording of every message. This file doesn't repeat them.
+How phases 6 and 7 run, one unit at a time. `SKILL.md` holds the rules every phase shares: where the run stands, where the engineer answers, the commit and push rules with the commands the guard denies, and the stops, alerts and question batches. Every stop below but the guard check's and the engineer's pause runs the handoff's final sequence (`SKILL.md`, "To stop"). `formats.md`, beside this file, holds the shape of every file the run writes and the wording of every message. This file doesn't repeat them.
 
 ## Terms
 
@@ -20,7 +20,7 @@ How phases 6 and 7 run, one unit at a time. `SKILL.md` holds the rules every pha
 - **Leaving a unit branch.** Restore `scoreboard.md`, commit anything else left uncommitted as `Unit U-<n>: <title>, left over`, then `git switch main`. The next `git switch -C` drops the branch's commits.
 - **A run-log line's figures.** A unit's line covers one attempt, from its start commit. A `queue` or `phase` line covers only the work it reports, so no token is counted twice.
   - Workers: the sum of `subagent_tokens` from the `<usage>` block of each completion notice, under the model each ran on.
-  - The conductor: the difference in `mcp__ccd_session_mgmt__get_usage` between the work's start and the line, under the session's model. When that tool couldn't be loaded, the note says `workers only`.
+  - The conductor: the difference in `mcp__ccd_session_mgmt__get_usage` between the work's start and the line, under the session's model, or under `opus` when the split has no word for it. When that tool couldn't be loaded, the note says `workers only`.
   - Minutes, for a unit's line, from `git log -1 --format=%cI --grep="^Unit U-<n> starts$"` to the line.
 
 ## Building the queue
@@ -54,7 +54,14 @@ A workflow or rule unit starts high when its requirements plainly reach the risk
 
 **Order.** The rows' order is the queue's order, and `next` is the first movable row: dependencies first; then `fix` units; then links; then the workflow the intake sheet's Part 8 names as the one that must be excellent; then the units that verify the most requirements. A unit added later goes where this order puts it.
 
-Number units from `U-1`; an ID is never reused. Commit as `Repo standup: the queue`, with a `queue` line, such as `built, 14 units`.
+Number units from `U-1`; an ID is never reused. Size the phase and tell the engineer (below), then commit as `Repo standup: the queue`, with the notification's `notified` line and a `queue` line whose note holds the estimate before its tokens by model, such as `built, 14 units; estimate: 9.8m tokens, 16 h, the seed, a guess; opus 80k, sonnet 0`.
+
+**The estimate**, before phase 6's first unit:
+- **Units**: the queue's open units.
+- **Rates**: the average tokens and minutes of the `merged` unit lines once any exists, leaving out `already verified` ones. Before that, a seed of about 700k tokens and 70 minutes per unit, marked a guess.
+- **Limits**: `get_usage`'s `plan.windows` gives the five-hour and weekly percentages and their resets. Read it before and after each unit, with the attempt's `get_usage` readings. The points a unit costs come from those readings, so the first estimate gives tokens and hours only, and each later one gives five-hour windows and the share of the weekly limit too.
+
+Tell the engineer the estimate in chat and as a notification (`formats.md`). When the first unit that was built merges, estimate again from its line, before its commit, and tell the engineer again when the total moved by more than a quarter. The run doesn't wait for an answer: the engineer stops the session if the cost is wrong.
 
 ## At each unit boundary
 
@@ -111,7 +118,7 @@ Before each unit, and after the last:
 
 A parked unit moves again once the questions it depends on are answered, if it has parked fewer than twice; the scoreboard decides. Its next try starts from `main`, and its brief names the parked branch and the answer. Units that depend on it can't move meanwhile.
 
-**An interrupted attempt**, left by a session that ended mid-unit, starts over and doesn't count as a failure. If `HEAD` is on its branch, leave the branch. Commit `Unit U-<n> starts` again (`--allow-empty`), so the attempt's minutes count from now, note `get_usage` afresh, and go to step 3 with the same attempt number. `HEAD` on `perf/smoke` means a hardening pass was interrupted: commit what's left there as `Performance smoke test`, `git switch main`, and run the pass again.
+**An interrupted attempt**, left by a session that ended mid-unit, starts over and doesn't count as a failure. If `HEAD` is on its branch, leave the branch. Then, on `main`, commit the engineer's edits as step 1 of "Where the engineer answers" says (`SKILL.md`), so no edit rides onto the unit's branch and the rebase below finds a clean tree. Commit `Unit U-<n> starts` again (`--allow-empty`), so the attempt's minutes count from now, note `get_usage` afresh, and go to step 3 with the same attempt number. The exception is the engineer's pause (`SKILL.md`, "Stops, alerts and question batches"): when `git log -1 --format=%s unit/U-<n>` prints `Unit U-<n>: <title>, part way`, the attempt resumes from that commit instead. Run `git switch unit/U-<n>`, with no `-C` and no new start commit, read the `, part way` commit's body with `git log -1 --format=%b`, then run `git rebase main`, since `main` has moved on since the pause. On a rebase conflict, `git rebase --abort` and start the attempt over as above; its line still adds that body's figures. Otherwise note the time and `get_usage` afresh, and go to step 4: a new implementer finishes the unit from there, with `git rev-parse HEAD` after the rebase as the expected tip. The line adds the minutes and tokens in that body to those since the resume, so the pause itself counts for nothing, and its note names the pause. `HEAD` on `perf/smoke` means a hardening pass was interrupted: commit what's left there as `Performance smoke test`, `git switch main`, and run the pass again.
 
 ## The implementer's brief
 
@@ -125,7 +132,8 @@ Give paths, not contents.
   - **The ratchet.** `test.fail` marks a scenario whose feature isn't built; once the feature works, Playwright fails the run with "expected to fail but passed". The unit that makes a scenario pass removes its mark in the same change, turning `test.fail(` into `test(`. Never add a mark, never weaken an assertion to make a scenario pass, and change nothing else under `e2e/acceptance/` without saying why in the report: any other change there is reviewed against the requirement.
   - **Guess, log, continue.** A requirement whose question is unanswered is built on the question's guess, unless the question's Blocks lists it. A new unknown becomes an open question with its guess, appended in design intake's format and numbered after the highest; its Blocks lists a requirement only when no guess lets it be built. Each decision made on the engineer's behalf gets a `decisions.md` line, `decided by: conductor-implementer`.
   - Baselines and Formatting, as design intake's `stages.md` "Terms used below" says.
-  - The commands the guard denies, listed in `<skill>/SKILL.md` under "Commits and pushes". Never push, never merge.
+  - The commands the guard denies, listed in `<skill>/SKILL.md` under "Commands the guard denies". Never push, never merge.
+  - Leave `.claude/` out of a repository-wide search.
   - Secrets live in user secrets, never in the repo or in output.
 - **The branch** `unit/U-<n>`, its worktree (the repository root), the expected tip as a literal hash, and `client.yaml` as its sentinel file.
 - **Its commit subject:** `Unit U-<n>: <title>, work`, or `Unit U-<n>: <title>, fix` in a fix round.
