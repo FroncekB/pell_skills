@@ -1,6 +1,6 @@
 ---
 name: init-client-repo
-description: Use when the user gives a Bitbucket repository link for a new client project and asks to initialize, set up or start it from the Pell Web App Framework — "here's the repo for the next client", "initialize this client repo", "fork the framework for <client>".
+description: Use when the user gives a Bitbucket repository link for a new client project and asks to initialize, set up or start it from the Pell Web App Framework — "here's the repo for the next client", "initialize this client repo", "fork the framework for this client".
 ---
 
 # Pell Init Client Repo Router
